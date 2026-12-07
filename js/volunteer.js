@@ -27,11 +27,21 @@ async function boot() {
   setInterval(tick, 100);
 }
 
-function setPost(p) {
+function setPost(p, keepFocus = false) {
   post = p;
   localStorage.setItem('gyrox.post', p);
-  focusId = null;
+  if (!keepFocus) focusId = null;
   render();
+  if (keepFocus) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Which station/run lanes are occupied right now (post -> team code).
+function busyLanes() {
+  const m = {};
+  for (const sg of store.segments.values()) {
+    if (!sg.ended_at && sg.post[0] !== 'R') m[sg.post] = store.teams.get(sg.team_id)?.code || '?';
+  }
+  return m;
 }
 
 function renderBar() {
@@ -49,13 +59,13 @@ function renderBar() {
 }
 
 function postPicker() {
-  app.dataset.post = '';
+  app.dataset.shell = '';
   const row = (letter, title) => `<div class="label" style="margin:16px 0 8px">${title}</div><div class="posts">${[1, 2, 3, 4].map((n) => `<button data-post="${letter}${n}">${letter}${n}</button>`).join('')}</div>`;
   app.innerHTML = `<div class="panel"><div class="label lime">Step 1</div><h2 class="display" style="margin:6px 0 4px">Where are you posted?</h2>
     <p class="muted mono" style="font-size:13px">A and B are the two lanes of each station. R1–R4 are the 1 km runs (shared route).</p>
     ${row('A', 'Lane A · stations 1–4')}${row('B', 'Lane B · stations 1–4')}${row('R', 'Runs · after each station')}
     <div class="label" style="margin-top:16px">${SEQS.filter((s) => !s.run).map((s) => `${s.n} ${esc(s.name)}`).join(' · ')}</div></div>`;
-  $$('[data-post]').forEach((b) => b.addEventListener('click', () => setPost(b.dataset.post)));
+  $$('button[data-post]', app).forEach((b) => b.addEventListener('click', () => setPost(b.dataset.post)));
 }
 
 function render() {
@@ -74,17 +84,20 @@ function render() {
   const focus = focusId ? views.find((v) => v.team.id === focusId) : null;
   const sq = SEQS[mySeq - 1];
 
-  if (app.dataset.post !== post) {
-    app.dataset.post = post;
+  if (app.dataset.shell !== post) {
+    app.dataset.shell = post;
     app.innerHTML = `
     <div class="panel">
       <div class="row between"><div><div class="label lime">${post[0] === 'R' ? 'Run' : 'Lane ' + post[0]} · ${sq.short}</div>
       <h2 class="display" style="margin-top:4px">${esc(sq.name)}</h2></div><div class="display lime" style="font-size:44px">${post}</div></div>
+      <div class="postbar" id="postbar">${POSTS.slice().sort((a, b) => seqForPost(a) - seqForPost(b) || a.localeCompare(b)).map((p) => `<button type="button" data-jump="${p}" class="${p === post ? 'sel' : ''}">${p}</button>`).join('')}</div>
       <form id="cf" class="row" style="margin-top:14px">
         <input id="code" class="code grow" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button class="primary" style="padding:18px">Find</button>
       </form>
     </div><div id="lists"></div>`;
+    $$('[data-jump]').forEach((b) => b.addEventListener('click', () => setPost(b.dataset.jump, true)));
+    $('#postbar [data-jump].sel')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     $('#cf').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = $('#code').value.trim().toUpperCase();
@@ -107,7 +120,8 @@ function render() {
     ${recent.length || finishedHere.length ? `<div class="label" style="margin:18px 0 8px">Left ${post} recently</div>${[...recent, ...finishedHere].map((v) => mini(v)).join('')}` : ''}
   `;
   $$('[data-open]', lists).forEach((b) => b.addEventListener('click', () => { focusId = b.dataset.open; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
-  $$('[data-act]', lists).forEach((b) => b.addEventListener('click', () => act(b.dataset.act, b.dataset.code, b.dataset.seg)));
+  $$('[data-act]', lists).forEach((b) => b.addEventListener('click', () => act(b.dataset.act, b.dataset.code, b.dataset.seg, b.dataset.post)));
+  $$('[data-goto]', lists).forEach((b) => b.addEventListener('click', () => { focusId = b.dataset.team; setPost(b.dataset.goto, true); }));
   tick();
 }
 
@@ -154,10 +168,28 @@ function card(v, isFocus = false) {
   if (v.dq) note = `<span class="red">Disqualified${v.team.dq_reason ? ': ' + esc(v.team.dq_reason) : ''}</span>`;
   else if (v.openPause) main = `<button class="warn big" data-act="resume" data-code="${code}">Resume</button>`;
   else if (onMine) main = `<button class="danger big" data-act="stop" data-code="${code}">Stop ${post}</button>`;
-  else if (dueHere) main = `<button class="primary big" data-act="start" data-code="${code}">Start ${post}</button>`;
+  else if (dueHere) {
+    const busy = busyLanes();
+    const lanes = SEQS[mySeq - 1].posts;
+    if (lanes.length === 1 || !busy[post]) {
+      main = `<button class="primary big" data-act="start" data-code="${code}" data-post="${post}">Start ${post}</button>`;
+    } else {
+      note = `<span class="amber">${post} is busy with team ${esc(busy[post])}.</span>`;
+    }
+    const others = lanes.filter((p) => p !== post);
+    if (others.length) {
+      main += `<div class="btns" style="margin-top:8px">${others.map((p) => busy[p]
+        ? `<button class="ghost" disabled>${p} busy (${esc(busy[p])})</button>`
+        : `<button class="${busy[post] ? 'primary big' : 'ghost'}" data-act="start" data-code="${code}" data-post="${p}">Start on ${p} instead</button>`).join('')}</div>`;
+    }
+  }
   else if (v.status === 'finished') note = 'Race finished.';
   else if (v.current) note = `Team is on <b>${v.current.post}</b> right now.`;
-  else note = `Team is due at <b>${segLabel(v.nextSeq)}</b> (${SEQS[v.nextSeq - 1].posts.join(' / ')}), not ${post}.`;
+  else {
+    note = `Team is due at <b>${segLabel(v.nextSeq)}</b> next.`;
+    const busy = busyLanes();
+    main = `<div class="btns">${SEQS[v.nextSeq - 1].posts.map((p) => `<button class="${busy[p] ? 'ghost' : 'primary'}" data-goto="${p}" data-team="${v.team.id}">Go to ${p}${busy[p] ? ` (busy: ${esc(busy[p])})` : ' →'}</button>`).join('')}</div>`;
+  }
 
   const segK = v.current ? 'seg' : 'trans';
   const segTitle = v.current ? `${v.current.post} · ${SEQS[v.current.seq - 1].name}` : v.status === 'transition' ? `Transition → ${segLabel(v.nextSeq)}` : 'Station';
@@ -232,13 +264,19 @@ function askReason({ title, withSeconds = false }) {
 }
 
 const busy = new Set();
-async function act(kind, code, segId) {
+async function act(kind, code, segId, atPost) {
   const key = kind + code;
   if (busy.has(key)) return;
   busy.add(key);
   try {
-    if (kind === 'start') await rpc('start_segment', { p_code: code, p_post: post }, `${code} started on ${post}`);
-    else if (kind === 'stop') await rpc('end_segment', { p_code: code, p_post: post }, `${code} stopped on ${post}`);
+    if (kind === 'start') {
+      const p = atPost || post;
+      const ok = await rpc('start_segment', { p_code: code, p_post: p }, `${code} started on ${p}`);
+      if (ok && p !== post) setPost(p, true);
+    } else if (kind === 'stop') {
+      const ok = await rpc('end_segment', { p_code: code, p_post: post }, `${code} stopped on ${post}. Tap “Go to” to follow it.`);
+      if (ok) { const tm = store.teamByCode(code); if (tm) { focusId = tm.id; render(); } }
+    }
     else if (kind === 'resume') await rpc('resume_team', { p_code: code }, `${code} resumed`);
     else if (kind === 'pause') {
       const r = await askReason({ title: `Pause ${code}` });
