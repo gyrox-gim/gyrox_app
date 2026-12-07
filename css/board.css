@@ -1,0 +1,37 @@
+body.board { overflow: hidden; height: 100vh; font-size: 1.4vw; }
+.b-wrap { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 2vh 2.4vw 0; gap: 2vh; }
+.b-head { display: flex; align-items: flex-end; gap: 2vw; }
+.b-logo { font-family: var(--display); font-weight: 900; font-stretch: 125%; font-style: italic; font-size: 5.4vw; line-height: .8; color: #d9d9d9; letter-spacing: -0.02em; }
+.b-logo b { color: var(--lime); font-style: normal; }
+.b-title { font-family: var(--display); font-weight: 900; font-stretch: 125%; font-size: 2.4vw; text-transform: uppercase; line-height: .9; }
+.b-head .spacer { flex: 1; }
+.b-filters { display: flex; gap: .6vw; align-items: center; }
+.b-filters { flex-direction: column; align-items: flex-end; }
+.b-filters .seg-ctl button { font-size: .75vw; padding: .35vw .7vw; white-space: nowrap; }
+.b-clock { white-space: nowrap; font-family: var(--mono); font-size: 2vw; font-weight: 700; color: var(--lime); font-variant-numeric: tabular-nums; }
+.b-main { display: grid; grid-template-columns: 1.45fr 1fr; gap: 2vw; min-height: 0; }
+.b-col { min-height: 0; display: flex; flex-direction: column; }
+.b-col h2 { font-family: var(--mono); font-size: .9vw; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); margin: 0 0 1vh; font-weight: 600; display: flex; justify-content: space-between; }
+.b-list { overflow: hidden; flex: 1; }
+.lb-row { display: grid; grid-template-columns: 4.2vw 1fr auto; align-items: center; gap: 1.2vw; padding: 1.1vh 1vw; background: var(--panel); border: 1px solid var(--line); border-left: .35vw solid var(--line); margin-bottom: .8vh; border-radius: 3px; transition: transform .4s; }
+.lb-row.p1 { border-left-color: var(--lime); background: linear-gradient(90deg, rgba(220,255,30,.14), var(--panel) 60%); }
+.lb-row.p2, .lb-row.p3 { border-left-color: var(--lime-dim); }
+.lb-rank { font-family: var(--display); font-weight: 900; font-stretch: 125%; font-size: 3vw; line-height: 1; color: var(--muted); }
+.lb-row.p1 .lb-rank, .lb-row.p2 .lb-rank, .lb-row.p3 .lb-rank { color: var(--lime); }
+.lb-name { font-family: var(--display); font-weight: 900; font-stretch: 118%; font-size: 1.7vw; text-transform: uppercase; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-meta { font-family: var(--mono); font-size: .8vw; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: .5vh; }
+.lb-time { font-family: var(--mono); font-weight: 700; font-size: 2.3vw; text-align: right; font-variant-numeric: tabular-nums; }
+.lb-row.p1 .lb-time { color: var(--lime); }
+.lb-pen { font-family: var(--mono); font-size: .8vw; color: var(--red); text-align: right; }
+.oc-row { padding: 1.1vh 1vw; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; margin-bottom: .8vh; }
+.oc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1vw; }
+.oc-name { font-family: var(--display); font-weight: 900; font-stretch: 118%; font-size: 1.25vw; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc-time { font-family: var(--mono); font-weight: 700; font-size: 1.5vw; color: var(--lime); font-variant-numeric: tabular-nums; }
+.oc-where { font-family: var(--mono); font-size: .75vw; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: .4vh 0 .8vh; }
+.oc-row .strip > div { height: .7vh; }
+.tag { font-family: var(--mono); font-size: .7vw; padding: .15vw .45vw; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); margin-left: .4vw; letter-spacing: .1em; }
+.tag.d { border-color: var(--lime-dim); color: var(--lime); }
+.b-foot { background: var(--lime); color: var(--ink); margin: 0 -2.4vw; padding: 1.1vh 2.4vw; font-family: var(--mono); font-weight: 700; font-size: .95vw; letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; overflow: hidden; display: flex; gap: 3vw; }
+.b-foot .big { font-family: var(--display); font-weight: 900; font-stretch: 125%; font-size: 1.5vw; letter-spacing: 0; }
+.b-empty { font-family: var(--mono); color: var(--muted); font-size: 1vw; padding: 3vh 0; }
+.b-help { position: fixed; bottom: 6vh; right: 1vw; font-family: var(--mono); font-size: .7vw; color: #444; }
