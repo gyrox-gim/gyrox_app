@@ -47,7 +47,7 @@ After a minute the app is live at `https://<github-user>.github.io/gyrox/`.
 
 ## 6. Before the event (do a full dry run)
 
-- **Admin → Volunteers**: create a login for each volunteer (username + password, no email needed).
+- **Admin → Volunteers**: create a login for each volunteer (username + password, no email needed). Or run `create_logins.sql` to make the healthclub admin and vol01–vol20 in one go, then type each volunteer's name next to their username in **Admin → Volunteers**.
 - **Admin → Teams**: register teams (one by one or bulk paste from the registration sheet: `name, category, day, queue #, members`). Each team gets a 4-character code. **Print code slips** prints cut-out slips with the team page link.
 - On every volunteer phone: open `…/volunteer.html`, **Add to Home Screen**, sign in, pick the post. Set screen auto-lock to Never and keep a power bank at each station.
 - Projector laptop: open `…/board.html`, sign in as admin, press **F** for full screen.

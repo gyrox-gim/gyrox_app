@@ -460,9 +460,9 @@ function renderStaff(pane) {
         <button class="primary">Create</button>
       </form>
     </div>
-    <div class="panel plain scroll-x"><table>
-      <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th class="num">Starts logged</th><th></th></tr></thead>
-      <tbody>${staff.map((p) => `<tr data-user="${p.id}"><td class="mono">@${esc(p.username)}</td><td>${esc(p.full_name)}</td>
+    <div class="panel plain scroll-x" data-keep><table>
+      <thead><tr><th>Username</th><th>Assigned to (edit, then tap away)</th><th>Role</th><th>Status</th><th class="num">Starts logged</th><th></th></tr></thead>
+      <tbody>${staff.map((p) => `<tr data-user="${p.id}"><td class="mono">@${esc(p.username)}</td><td><input data-name value="${esc(p.full_name)}" placeholder="Volunteer's name" style="padding:6px;min-width:160px"></td>
         <td><select data-role style="padding:6px;width:130px" ${p.id === me.id ? 'disabled' : ''}><option value="volunteer" ${p.role === 'volunteer' ? 'selected' : ''}>Volunteer</option><option value="admin" ${p.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
         <td>${p.active ? '<span class="chip lime">Active</span>' : '<span class="chip red">Blocked</span>'}</td><td class="num">${counts[p.id] || 0}</td>
         <td class="num">${p.id === me.id ? '<span class="muted">you</span>' : `<button class="sm ghost" data-pw>Reset password</button> <button class="sm ghost" data-toggle>${p.active ? 'Block' : 'Unblock'}</button>`}</td></tr>`).join('')}</tbody>
@@ -476,6 +476,7 @@ function renderStaff(pane) {
   $$('[data-user]', pane).forEach((tr) => {
     const id = tr.dataset.user;
     const p = store.profiles.get(id);
+    $('[data-name]', tr).addEventListener('change', (e) => q(sb.from('profiles').update({ full_name: e.target.value.trim() }).eq('id', id), 'Name saved'));
     $('[data-role]', tr).addEventListener('change', (e) => q(sb.from('profiles').update({ role: e.target.value }).eq('id', id), 'Role updated'));
     $('[data-toggle]', tr)?.addEventListener('click', () => q(sb.from('profiles').update({ active: !p.active }).eq('id', id), p.active ? 'Blocked' : 'Unblocked'));
     $('[data-pw]', tr)?.addEventListener('click', async () => {
