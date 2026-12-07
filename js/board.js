@@ -1,5 +1,5 @@
 import {
-  sb, configured, createStore, syncClock, getProfile, signOut, loginForm, notConfiguredHtml, now, rankViews,
+  sb, configured, createStore, syncClock, getProfile, notConfiguredHtml, now, rankViews, computeTeam, setOffsetFromServer,
   SEQS, CATS, fmt, segLabel, $, $$, esc,
 } from './core.js';
 
@@ -9,19 +9,15 @@ let cat = params.get('cat') || 'all';
 let day = params.get('day') || 'all';
 let rotate = params.get('rotate') === '1';
 let store = null;
+let isPublic = false;
 const CYCLE = ['all', 'men', 'women', 'mixed'];
 
 async function boot() {
   if (!configured) { app.innerHTML = `<main class="narrow">${notConfiguredHtml()}</main>`; return; }
-  const me = await getProfile();
-  if (!me || me.role !== 'admin' || !me.active) {
-    app.innerHTML = '<main class="narrow" id="lg"></main>';
-    if (me) {
-      $('#lg').innerHTML = '<div class="panel"><h2 class="display">Admins only</h2><p class="muted">The projector leaderboard needs an admin login.</p><button id="so">Sign out</button></div>';
-      $('#so').onclick = signOut;
-    } else loginForm($('#lg'), boot, { title: 'Projector · admin sign in' });
-    return;
-  }
+  // Admins get the realtime feed. Everyone else (the shared public link) gets a read-only
+  // summary that refreshes every few seconds, with no codes or member names.
+  const me = await getProfile().catch(() => null);
+  isPublic = !(me && me.role === 'admin' && me.active);
   document.body.classList.add('board');
   await syncClock();
   app.innerHTML = `<div class="b-wrap">
@@ -37,12 +33,38 @@ async function boot() {
       <div class="b-col"><h2><span>On course · live</span><span id="occount"></span></h2><div class="b-list" id="oc"></div></div>
     </section>
     <footer class="b-foot" id="foot"></footer>
-  </div><div class="b-help">1–4 category · D day · R rotate · F full screen</div>`;
-  store = createStore({ onChange: draw, withProfiles: false });
-  await store.loadAll().catch(() => {});
+  </div><div class="b-help">${isPublic ? 'Live · updates every few seconds' : '1–4 category · D day · R rotate · F full screen'}</div>`;
+  if (isPublic) {
+    store = publicStore();
+    const ok = await store.loadAll().then(() => true, () => false);
+    if (!ok) { app.innerHTML = '<main class="narrow"><div class="panel"><h2 class="display">Leaderboard opens soon</h2><p class="muted mono">Check back in a bit.</p></div></main>'; document.body.classList.remove('board'); return; }
+    setInterval(() => store.loadAll().catch(() => {}), 4000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) store.loadAll().catch(() => {}); });
+  } else {
+    store = createStore({ onChange: draw, withProfiles: false });
+    await store.loadAll().catch(() => {});
+  }
   draw();
   setInterval(tickTimes, 100);
   setInterval(() => { if (rotate) { cat = CYCLE[(CYCLE.indexOf(cat) + 1) % CYCLE.length]; draw(); } }, 15000);
+}
+
+function publicStore() {
+  const st = { teams: new Map(), segments: [], pauses: [], penalties: [] };
+  st.loadAll = async () => {
+    const t0 = Date.now();
+    const { data, error } = await sb.rpc('board_public');
+    const t1 = Date.now();
+    if (error || !data) throw error || new Error('no data');
+    setOffsetFromServer(data.server_now, t0, t1);
+    st.teams = new Map(data.teams.map((x) => [x.id, x]));
+    st.segments = data.segments; st.pauses = data.pauses; st.penalties = data.penalties;
+    draw();
+  };
+  const by = (arr, id) => arr.filter((x) => x.team_id === id);
+  st.view = (tm, t) => computeTeam(tm, by(st.segments, tm.id), by(st.pauses, tm.id), by(st.penalties, tm.id), t);
+  st.views = (t = now()) => [...st.teams.values()].map((tm) => st.view(tm, t));
+  return st;
 }
 
 function filters() {
@@ -67,15 +89,16 @@ function draw() {
   $('#lbtitle').textContent = `Standings · ${cat === 'all' ? 'All categories' : CATS[cat]} · ${day === 'all' ? 'Both days' : 'Day ' + day}`;
   $('#lbcount').textContent = `${finished.length} finished`;
   $('#occount').textContent = `${onCourse.length} racing`;
-  const maxRows = Math.max(5, Math.floor((window.innerHeight * 0.68) / (window.innerHeight * 0.085)));
+  const small = matchMedia('(max-width: 820px), (orientation: portrait)').matches;
+  const maxRows = small ? 100 : Math.max(5, Math.floor((window.innerHeight * 0.68) / (window.innerHeight * 0.085)));
   $('#lb').innerHTML = finished.slice(0, maxRows).map((v, i) => `
     <div class="lb-row p${i + 1}">
       <div class="lb-rank">${String(i + 1).padStart(2, '0')}</div>
       <div style="min-width:0"><div class="lb-name">${esc(v.team.name)}</div>
-        <div class="lb-meta">${esc(v.team.code)} <span class="tag">${CATS[v.team.category]}</span><span class="tag d">Day ${v.team.day}</span></div></div>
+        <div class="lb-meta">${isPublic ? '' : esc(v.team.code) + ' '}<span class="tag">${CATS[v.team.category]}</span><span class="tag d">Day ${v.team.day}</span></div></div>
       <div><div class="lb-time">${fmt(v.totalMs)}</div>${v.penaltySec ? `<div class="lb-pen">incl. +${v.penaltySec}s penalty</div>` : ''}</div>
     </div>`).join('') || '<div class="b-empty">No finishers yet. First team across the line takes the top spot.</div>';
-  const ocMax = Math.max(4, Math.floor((window.innerHeight * 0.68) / (window.innerHeight * 0.095)));
+  const ocMax = small ? 60 : Math.max(4, Math.floor((window.innerHeight * 0.68) / (window.innerHeight * 0.095)));
   $('#oc').innerHTML = onCourse.slice(0, ocMax).map((v) => `
     <div class="oc-row">
       <div class="oc-top"><div class="oc-name">${esc(v.team.name)} <span class="tag">${CATS[v.team.category]}</span><span class="tag d">D${v.team.day}</span></div>

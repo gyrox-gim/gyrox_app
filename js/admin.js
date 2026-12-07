@@ -44,6 +44,34 @@ function renderBar() {
 
 const TABS = [['queue', 'Queue'], ['teams', 'Teams'], ['results', 'Leaderboard'], ['staff', 'Volunteers'], ['audit', 'Audit log']];
 
+// Live updates re-draw the page every few seconds. Carry over anything the admin has typed or
+// picked but not saved yet (e.g. the Category dropdown in "Register a team"), so it is not reset.
+function ctlKey(el) {
+  const scope = el.closest('form')?.id || el.closest('[data-user]')?.dataset.user || el.closest('[data-team]')?.dataset.team || '';
+  return `${scope}|${el.name || el.id || Object.keys(el.dataset).join(',')}`;
+}
+function isDirty(el) {
+  if (el.tagName === 'SELECT') return [...el.options].some((o) => o.selected !== o.defaultSelected);
+  if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+  return el.value !== el.defaultValue;
+}
+function keepDrafts() {
+  const saved = new Map();
+  for (const el of document.querySelectorAll('#pane input, #pane select, #pane textarea')) {
+    if (isDirty(el)) saved.set(ctlKey(el), el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value);
+  }
+  const open = [...document.querySelectorAll('#pane details')].map((d) => d.open);
+  return () => {
+    document.querySelectorAll('#pane details').forEach((d, i) => { if (open[i]) d.open = true; });
+    if (!saved.size) return;
+    for (const el of document.querySelectorAll('#pane input, #pane select, #pane textarea')) {
+      const k = ctlKey(el);
+      if (!saved.has(k)) continue;
+      if (el.type === 'checkbox' || el.type === 'radio') el.checked = saved.get(k); else el.value = saved.get(k);
+    }
+  };
+}
+
 function render() {
   if (!store) return;
   renderBar();
@@ -53,10 +81,12 @@ function render() {
     refreshTeamModal();
     return;
   }
+  const kept = keepDrafts();
   app.innerHTML = `<nav class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'active' : ''}">${l}</button>`).join('')}</nav><div id="pane"></div>`;
   $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; localStorage.setItem('gyrox.admin.tab', tab); render(); }));
   const pane = $('#pane');
   ({ queue: renderQueue, teams: renderTeams, results: renderResults, staff: renderStaff, audit: renderAudit })[tab](pane);
+  kept();
   refreshTeamModal();
   tick();
 }
