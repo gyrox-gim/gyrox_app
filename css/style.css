@@ -156,3 +156,6 @@ tr.click:hover td { background: var(--panel-2); }
 .postbar button { padding: 6px 10px; font-size: 13px; flex: 0 0 auto; background: transparent; }
 .postbar button.sel { background: var(--lime); color: var(--ink); border-color: var(--lime); }
 .btns > :only-child { grid-column: 1 / -1; }
+
+/* Team picker under the code box (volunteer app) */
+select.pick { width: 100%; margin-top: 10px; font-size: 15px; }

@@ -95,6 +95,7 @@ function render() {
         <input id="code" class="code grow" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button class="primary" style="padding:18px">Find</button>
       </form>
+      <select id="pick" class="pick" aria-label="Pick a team"></select>
     </div><div id="lists"></div>`;
     $$('[data-jump]').forEach((b) => b.addEventListener('click', () => setPost(b.dataset.jump, true)));
     $('#postbar [data-jump].sel')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -109,7 +110,15 @@ function render() {
       $('#code').blur();
       render();
     });
+    $('#pick').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      focusId = e.target.value;
+      e.target.value = '';
+      e.target.blur();
+      render();
+    });
   }
+  fillPicker(views, coming, here);
   const lists = $('#lists');
   lists.innerHTML = `
     ${focus ? `<div class="label" style="margin:4px 0 8px">Team found</div>${card(focus, true)}` : ''}
@@ -123,6 +132,23 @@ function render() {
   $$('[data-act]', lists).forEach((b) => b.addEventListener('click', () => act(b.dataset.act, b.dataset.code, b.dataset.seg, b.dataset.post)));
   $$('[data-goto]', lists).forEach((b) => b.addEventListener('click', () => { focusId = b.dataset.team; setPost(b.dataset.goto, true); }));
   tick();
+}
+
+// Dropdown of teams (code + name) as an alternative to typing the code.
+// Teams on or heading to this post come first, then every other team by name.
+function fillPicker(views, coming, here) {
+  const sel = $('#pick');
+  if (!sel || document.activeElement === sel) return; // don't rebuild while someone is picking
+  const opt = (v) => `<option value="${v.team.id}">${esc(v.team.code)} · ${esc(v.team.name)} (${CATS[v.team.category]}, D${v.team.day})</option>`;
+  // At the start lanes, teams the desk has called (but not started) count as coming.
+  const called = seqForPost(post) === 1 ? views.filter((v) => v.status === 'waiting' && !v.dq && v.team.called_at) : [];
+  const near = [...here, ...coming, ...called];
+  const rest = views.filter((v) => !near.includes(v) && !v.dq && v.status !== 'finished')
+    .sort((a, b) => a.team.day - b.team.day || a.team.name.localeCompare(b.team.name));
+  const html = `<option value="">or pick a team from the list ▾</option>`
+    + (near.length ? `<optgroup label="On or coming to ${post}">${near.map(opt).join('')}</optgroup>` : '')
+    + (rest.length ? `<optgroup label="All other teams">${rest.map(opt).join('')}</optgroup>` : '');
+  if (sel.dataset.sig !== html) { sel.innerHTML = html; sel.dataset.sig = html; }
 }
 
 function statusChip(v) {

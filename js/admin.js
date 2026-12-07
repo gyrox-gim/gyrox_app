@@ -535,7 +535,7 @@ function describe(e) {
 }
 
 async function renderAudit(pane) {
-  pane.innerHTML = `<div class="row between" style="margin-bottom:10px"><input id="af" placeholder="Filter by team code" value="${esc(auditFilter)}" style="max-width:240px" data-keep><button class="sm" id="ar">Refresh</button></div>
+  pane.innerHTML = `<div class="row between" style="margin-bottom:10px"><select id="af" style="max-width:340px"><option value="">All teams</option>${[...store.teams.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => `<option value="${esc(t.code)}" ${t.code === auditFilter ? 'selected' : ''}>${esc(t.code)} · ${esc(t.name)}</option>`).join('')}</select><button class="sm" id="ar">Refresh</button></div>
     <div class="panel plain scroll-x" id="alist"><div class="empty pulse">Loading…</div></div>`;
   $('#ar').onclick = () => renderAudit(pane);
   $('#af').addEventListener('change', (e) => { auditFilter = e.target.value.trim().toUpperCase(); renderAudit(pane); });
