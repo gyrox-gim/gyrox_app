@@ -160,3 +160,29 @@ tr.click:hover td { background: var(--panel-2); }
 /* Team picker under the code box (volunteer app) */
 select.pick { width: 100%; margin-top: 10px; font-size: 15px; }
 .card.picked { box-shadow: 0 0 0 2px var(--lime); }
+
+/* Simple mode (volunteer) */
+.s-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.s-card { background: var(--panel); border: 1px solid var(--line); border-top: 6px solid var(--line); border-radius: var(--radius); padding: 18px; }
+.s-card.ready { border-top-color: var(--lime); }
+.s-card.on { border-top-color: var(--red); }
+.s-card.paused { border-top-color: var(--amber); }
+.s-card.done { border-top-color: var(--cyan); }
+.s-card.dq { border-top-color: var(--red); }
+.s-state { font-family: var(--mono); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.s-state.lime, .s-state.green { color: var(--lime); }
+.s-state.amber { color: var(--amber); } .s-state.cyan { color: var(--cyan); } .s-state.red { color: var(--red); }
+.cyan { color: var(--cyan); }
+.s-clock { font-family: var(--mono); font-weight: 700; font-size: 64px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin: 14px 0 0; line-height: 1; }
+.s-total { font-family: var(--mono); font-size: 13px; color: var(--muted); margin: 6px 0 14px; letter-spacing: .06em; }
+.s-total span { color: var(--text); }
+button.huge { width: 100%; padding: 26px; font-size: 30px; margin-top: 6px; }
+button.go { background: var(--lime); color: var(--ink); border-color: var(--lime); }
+.s-find { margin: 16px 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.s-find summary { cursor: pointer; }
+.s-row { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 8px; cursor: pointer; }
+.s-row.on { border-left-color: var(--red); }
+.s-row .display { font-size: 18px; }
+.s-foot { text-align: center; margin: 24px 0 8px; }
+.reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.reasons button.sel { background: var(--lime); color: var(--ink); border-color: var(--lime); }

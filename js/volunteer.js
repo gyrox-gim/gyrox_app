@@ -9,6 +9,7 @@ let me = null;
 let store = null;
 let post = localStorage.getItem('gyrox.post') || '';
 let focusId = null; // team looked up by code
+let mode = localStorage.getItem('gyrox.mode') || 'simple'; // 'simple' (default) or 'advanced'
 
 const PENALTY_REASONS = [
   'Early tag', 'Tag/switch at Farmer\'s Carry or run', 'No arm band', 'Incomplete laps or reps',
@@ -53,8 +54,12 @@ function renderBar() {
   $('#me').addEventListener('click', () => modal(`<h3 class="display">${esc(me.full_name || me.username)}</h3>
     <p class="label" style="margin:8px 0 16px">${esc(me.role)} · @${esc(me.username)}</p>
     <div class="stack">${me.role === 'admin' ? '<a class="btn primary" href="admin.html">Open admin panel</a>' : ''}
+    <button id="mode">${mode === 'simple' ? 'Switch to advanced view' : 'Switch to simple view'}</button>
     <button id="so" class="danger">Sign out</button><button data-close class="ghost">Close</button></div>`, {
-    onMount: (el) => $('#so', el).addEventListener('click', signOut),
+    onMount: (el, close) => {
+      $('#so', el).addEventListener('click', signOut);
+      $('#mode', el).addEventListener('click', () => { close(); setMode(mode === 'simple' ? 'advanced' : 'simple'); });
+    },
   }));
 }
 
@@ -84,6 +89,7 @@ function render() {
   const focus = focusId ? views.find((v) => v.team.id === focusId) : null;
   const sq = SEQS[mySeq - 1];
 
+  if (mode === 'simple') { renderSimple(views, here, coming, t); return; }
   if (app.dataset.shell !== post) {
     app.dataset.shell = post;
     app.innerHTML = `
@@ -278,13 +284,15 @@ function askReason({ title, withSeconds = false }) {
         ${withSeconds ? `<label class="f"><span class="label">Seconds to add</span><input name="s" type="number" inputmode="decimal" step="0.1" min="0.1" required></label>
           <div class="row">${[10, 15, 30, 60].map((s) => `<button type="button" class="sm" data-s="${s}">+${s}s</button>`).join('')}</div>` : ''}
         <label class="f"><span class="label">Reason</span><input name="r" list="reasons" required autocomplete="off"></label>
+        <div class="reasons">${(withSeconds ? PENALTY_REASONS.slice(0, 6) : ['Course blocked', 'Equipment issue', 'Medical check', 'Referee review']).map((r) => `<button type="button" class="sm ghost" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
         <datalist id="reasons">${(withSeconds ? PENALTY_REASONS : ['Equipment issue', 'Medical check', 'Course blocked', 'Referee review', 'Weather']).map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
         <div class="btns"><button type="button" data-close class="ghost">Cancel</button><button class="primary">Confirm</button></div>
       </form>`, {
       onMount(el, close) {
         const f = $('form', el);
         $$('[data-s]', el).forEach((b) => b.addEventListener('click', () => { f.s.value = b.dataset.s; }));
-        (withSeconds ? f.s : f.r).focus();
+        $$('[data-r]', el).forEach((b) => b.addEventListener('click', () => { f.r.value = b.dataset.r; $$('[data-r]', el).forEach((x) => x.classList.toggle('sel', x === b)); }));
+        if (withSeconds) f.s.focus();
         f.addEventListener('submit', (e) => { e.preventDefault(); done = true; resolve({ s: f.s?.value, r: f.r.value }); close(); });
         $('[data-close]', el).addEventListener('click', () => { if (!done) resolve(null); });
       },
@@ -303,13 +311,20 @@ async function act(kind, code, segId, atPost) {
       const ok = await rpc('start_segment', { p_code: code, p_post: p }, `${code} started on ${p}`);
       if (ok && p !== post) setPost(p, true);
     } else if (kind === 'stop') {
-      const ok = await rpc('end_segment', { p_code: code, p_post: post }, `${code} stopped on ${post}. Tap “Go to” to follow it.`);
-      if (ok) { const tm = store.teamByCode(code); if (tm) { focusId = tm.id; render(); } }
+      const ok = await rpc('end_segment', { p_code: code, p_post: post }, mode === 'simple' ? `${code} stopped on ${post}` : `${code} stopped on ${post}. Tap “Go to” to follow it.`);
+      if (ok) {
+        const tm = store.teamByCode(code);
+        if (tm) { if (mode === 'simple') { doneId = tm.id; focusId = null; } else focusId = tm.id; render(); }
+      }
     }
     else if (kind === 'resume') await rpc('resume_team', { p_code: code }, `${code} resumed`);
     else if (kind === 'pause') {
-      const r = await askReason({ title: `Pause ${code}` });
-      if (r) await rpc('pause_team', { p_code: code, p_post: post, p_reason: r.r }, `${code} paused`);
+      // Stop the clock first, then ask why. The reason is added to the pause afterwards.
+      const ok = await rpc('pause_team', { p_code: code, p_post: post, p_reason: 'Reason not given yet' }, `${code} paused`);
+      if (ok) {
+        const r = await askReason({ title: `${code} is paused. Why?` });
+        if (r && r.r.trim()) await rpc('set_pause_reason', { p_code: code, p_reason: r.r });
+      }
     } else if (kind === 'penalty') {
       const r = await askReason({ title: `Penalty for ${code}`, withSeconds: true });
       if (r) await rpc('add_penalty', { p_code: code, p_seconds: Number(r.s), p_reason: r.r, p_post: post }, `+${r.s}s logged for ${code}`);
@@ -319,6 +334,177 @@ async function act(kind, code, segId, atPost) {
   } finally {
     busy.delete(key);
   }
+}
+
+// ---------------------------------------------------------------------------
+// SIMPLE MODE (default): one team at a time, one big button.
+// The full view ("Advanced") is one tap away for station leads.
+// ---------------------------------------------------------------------------
+let doneId = null; // team this volunteer just stopped, shown as "Done" until "Next team"
+
+function stationName(p) { const s = SEQS[seqForPost(p) - 1]; return s.run ? `1 km Run ${s.n}` : s.name; }
+
+function renderSimple(views, here, coming, t) {
+  const mySeq = seqForPost(post);
+  // Teams waiting for this post: on the way, plus (at the start lanes) teams the desk has called.
+  const called = mySeq === 1 ? views.filter((v) => v.status === 'waiting' && !v.dq && v.team.called_at)
+    .sort((a, b) => new Date(a.team.called_at) - new Date(b.team.called_at)) : [];
+  const waiting = [...coming, ...called];
+  const byId = (id) => views.find((v) => v.team.id === id);
+  const main = (focusId && byId(focusId)) || (doneId && byId(doneId)) || here[0] || waiting[0] || null;
+  if (main && main.team.id === doneId && main.current?.post === post) doneId = null;
+
+  if (app.dataset.shell !== 'simple:' + post) {
+    app.dataset.shell = 'simple:' + post;
+    app.innerHTML = `
+    <div class="s-head">
+      <span class="display lime" style="font-size:34px">${post}</span>
+      <span class="display grow" style="font-size:16px">${esc(stationName(post))}</span>
+      <button class="sm ghost" id="chg">Change post</button>
+    </div>
+    <div id="smain"></div>
+    <details class="s-find"><summary class="label">Find a team by code</summary>
+      <form id="cf" class="row" style="margin-top:10px">
+        <input id="code" class="code grow" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="primary" style="padding:18px">Find</button>
+      </form>
+      <select id="pick" class="pick" aria-label="Pick a team"></select>
+    </details>
+    <div id="slist"></div>
+    <div class="s-foot"><button class="sm ghost" id="adv">Switch to advanced view</button></div>`;
+    $('#chg').addEventListener('click', () => setPost(''));
+    $('#adv').addEventListener('click', () => setMode('advanced'));
+    $('#cf').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = $('#code').value.trim().toUpperCase();
+      if (!code) return;
+      const tm = store.teamByCode(code);
+      if (!tm) { toast(`No team with code ${code}`, true); return; }
+      focusId = tm.id; doneId = null;
+      $('#code').value = ''; $('#code').blur();
+      $('.s-find').open = false;
+      render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    $('#pick').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      focusId = e.target.value; doneId = null;
+      e.target.value = ''; e.target.blur();
+      $('.s-find').open = false;
+      render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+  fillPicker(views, coming, here);
+
+  $('#smain').innerHTML = main ? bigCard(main, t) : `<div class="s-card idle"><div class="s-state">Waiting for a team</div>
+    <p class="mono muted" style="margin:8px 0 0">The next team for ${post} will show here by itself. You can also find a team by code below.</p></div>`;
+
+  const others = here.filter((v) => v !== main);
+  const queue = waiting.filter((v) => v !== main);
+  $('#slist').innerHTML = `
+    ${others.length ? `<div class="label" style="margin:18px 0 8px">Also on ${post} now</div>${others.map((v) => `
+      <div class="s-row on"><div class="grow" data-open="${v.team.id}"><b class="display">${esc(v.team.code)}</b> <span class="muted">${esc(v.team.name)}</span>
+        <div class="mono lime" data-tid="${v.team.id}" data-k="seg"></div></div>
+        ${v.openPause ? '<span class="chip amber">Paused</span>' : `<button class="danger" data-act="stop" data-code="${esc(v.team.code)}">Stop</button>`}</div>`).join('')}` : ''}
+    <div class="label" style="margin:18px 0 8px">Waiting for ${post} · ${queue.length}</div>
+    ${queue.length ? queue.map((v) => `<div class="s-row" data-open="${v.team.id}"><div class="grow"><b class="display">${esc(v.team.code)}</b> <span class="muted">${esc(v.team.name)}</span></div>
+      <span class="mono muted" style="font-size:12px">${v.status === 'waiting' ? 'called' : v.current ? 'on ' + v.current.post : 'on the way'}</span></div>`).join('')
+      : '<div class="empty">No other team waiting.</div>'}`;
+
+  $$('[data-open]', app).forEach((b) => b.addEventListener('click', () => { focusId = b.dataset.open; doneId = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  $$('[data-act]', app).forEach((b) => b.addEventListener('click', () => act(b.dataset.act, b.dataset.code, b.dataset.seg, b.dataset.post)));
+  $$('[data-goto]', app).forEach((b) => b.addEventListener('click', () => { focusId = b.dataset.team; doneId = null; setPost(b.dataset.goto, true); }));
+  $('[data-next]', app)?.addEventListener('click', () => { focusId = null; doneId = null; render(); });
+  $('[data-more]', app)?.addEventListener('click', () => moreMenu(byId($('[data-more]', app).dataset.more)));
+  tick();
+}
+
+function bigCard(v, t) {
+  const mySeq = seqForPost(post);
+  const code = esc(v.team.code);
+  const head = (state, cls = '') => `<div class="s-state ${cls}">${state}</div>
+    <div class="row between" style="margin-top:6px"><div><div class="display" style="font-size:44px">${code}</div>
+    <div class="muted">${esc(v.team.name)} · ${CATS[v.team.category]}</div></div>
+    ${focusId === v.team.id ? '<button class="sm ghost" data-next>Close</button>' : ''}</div>`;
+  const total = `<div class="s-total">Total time <span data-tid="${v.team.id}" data-k="parent">${fmt(v.parentMs)}</span></div>`;
+  const pen = v.pens.length ? `<div class="mono red" style="font-size:13px;margin-top:8px">+${v.penaltySec}s penalties</div>` : '';
+  const extras = `<div class="btns" style="margin-top:10px"><button class="ghost" data-act="penalty" data-code="${code}">+ Penalty</button>
+    <button class="ghost" data-more="${v.team.id}">More ▾</button></div>`;
+  const lastEnded = [...v.segs].reverse().find((s) => s.ended_at);
+
+  if (v.dq) return `<div class="s-card dq">${head('Disqualified', 'red')}<p class="mono">${esc(v.team.dq_reason || '')}</p></div>`;
+
+  if (v.openPause) {
+    return `<div class="s-card paused">${head('Paused', 'amber')}
+      <div class="s-clock amber" data-tid="${v.team.id}" data-k="${v.current ? 'seg' : 'parent'}">--:--</div>
+      <p class="mono amber" style="font-size:13px">${esc(v.openPause.reason)}</p>
+      <button class="warn huge" data-act="resume" data-code="${code}">Resume</button>${total}</div>`;
+  }
+
+  if (v.current && v.current.post === post) {
+    return `<div class="s-card on">${head(`On ${post} · tap Stop when they finish`, 'lime')}
+      <div class="s-clock" data-tid="${v.team.id}" data-k="seg">--:--</div>${total}
+      <button class="danger huge" data-act="stop" data-code="${code}">Stop</button>${extras}${pen}</div>`;
+  }
+
+  if (!v.current && v.status !== 'finished' && lastEnded && lastEnded.post === post) {
+    const next = v.nextSeq ? SEQS[v.nextSeq - 1] : null;
+    const busy = busyLanes();
+    return `<div class="s-card done">${head('Done ✓', 'cyan')}
+      <div class="s-clock cyan">${fmt(v.segTimes[mySeq]?.ms)}</div>
+      <div class="s-total">Time on ${post}</div>
+      <button class="primary huge" data-next>Next team</button>
+      ${next ? `<div class="mono muted" style="font-size:13px;margin-top:12px">Moving with this team? ${next.posts.map((p) => `<button class="sm ghost" data-goto="${p}" data-team="${v.team.id}">Go to ${p}${busy[p] ? ' (busy)' : ''}</button>`).join(' ')}</div>` : ''}
+      ${extras}</div>`;
+  }
+  if (v.status === 'finished') {
+    return `<div class="s-card done">${head('Race finished ✓', 'cyan')}<div class="s-total">Final time ${fmt(v.totalMs)}</div>
+      <button class="primary huge" data-next>Next team</button></div>`;
+  }
+
+  if (!v.current && v.nextSeq === mySeq) {
+    const busy = busyLanes();
+    const lanes = SEQS[mySeq - 1].posts;
+    const free = lanes.filter((p) => !busy[p]);
+    let btn;
+    if (!busy[post]) btn = `<button class="go huge" data-act="start" data-code="${code}" data-post="${post}">Start</button>`;
+    else if (free.length) btn = `<p class="mono amber" style="font-size:14px">${post} is busy with ${esc(busy[post])}.</p>
+      <button class="go huge" data-act="start" data-code="${code}" data-post="${free[0]}">Start on ${free[0]} instead</button>`;
+    else btn = `<p class="mono amber" style="font-size:14px">All lanes are busy. Wait for one to free up.</p>`;
+    return `<div class="s-card ready">${head(`Up next · tap Start on the signal`, 'green')}
+      ${v.raceStart ? total : ''}${btn}</div>`;
+  }
+
+  // Team is somewhere else.
+  const where = v.current ? `This team is on <b>${v.current.post}</b> right now.` : `This team is due at <b>${segLabel(v.nextSeq)}</b> next.`;
+  return `<div class="s-card idle">${head('Not at your post', 'muted')}<p class="mono" style="font-size:14px">${where}</p>
+    <button class="ghost huge" data-next>Back</button></div>`;
+}
+
+function moreMenu(v) {
+  if (!v) return;
+  const t = now();
+  const code = esc(v.team.code);
+  const lastEnded = [...v.segs].reverse().find((s) => s.ended_at);
+  const canUndoStart = v.current && v.current.post === post && v.current.started_by === me.id && t - new Date(v.current.started_at) < 120000 && !v.openPause;
+  const canUndoStop = !v.current && lastEnded && lastEnded.post === post && lastEnded.ended_by === me.id && t - new Date(lastEnded.ended_at) < 120000 && !v.openPause;
+  const close = modal(`<h3 class="display" style="margin-bottom:14px">${code} · More</h3><div class="stack">
+    ${v.raceStart && v.status !== 'finished' ? `<button class="warn big" data-m="pause">Pause timer</button>` : ''}
+    ${canUndoStart ? `<button class="big" data-m="undo" data-seg="${v.current.id}">Undo start</button>` : ''}
+    ${canUndoStop ? `<button class="big" data-m="undo" data-seg="${lastEnded.id}">Undo stop</button>` : ''}
+    <button class="ghost big" data-close>Close</button></div>`, {
+    onMount(el, closeFn) {
+      $$('[data-m]', el).forEach((b) => b.addEventListener('click', () => { closeFn(); act(b.dataset.m, v.team.code, b.dataset.seg); }));
+    },
+  });
+  void close;
+}
+
+function setMode(m) {
+  mode = m;
+  localStorage.setItem('gyrox.mode', m);
+  app.dataset.shell = '';
+  render();
+  window.scrollTo({ top: 0 });
 }
 
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
