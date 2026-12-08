@@ -119,14 +119,17 @@ function render() {
     });
   }
   fillPicker(views, coming, here);
+  // Show each team once: if the team you looked up is already on your post, open it in place
+  // instead of repeating it in a separate "Team found" card.
+  const focusHere = !!focus && here.includes(focus);
   const lists = $('#lists');
   lists.innerHTML = `
-    ${focus ? `<div class="label" style="margin:4px 0 8px">Team found</div>${card(focus, true)}` : ''}
+    ${focus && !focusHere ? `<div class="label" style="margin:4px 0 8px">Team found</div>${card(focus, true)}` : ''}
     <div class="label" style="margin:18px 0 8px">On ${post} now · ${here.length}</div>
-    ${here.length ? here.map((v) => card(v)).join('') : `<div class="empty">No team on ${post}. Type a team code above to start one.</div>`}
+    ${here.length ? here.map((v) => card(v, focusHere && v.team.id === focus.team.id)).join('') : `<div class="empty">No team on ${post}. Type a team code above to start one.</div>`}
     <div class="label" style="margin:18px 0 8px">Coming to ${sq.short} · ${coming.length}</div>
-    ${coming.length ? coming.map((v) => mini(v)).join('') : '<div class="empty">Nobody on the way yet.</div>'}
-    ${recent.length || finishedHere.length ? `<div class="label" style="margin:18px 0 8px">Left ${post} recently</div>${[...recent, ...finishedHere].map((v) => mini(v)).join('')}` : ''}
+    ${coming.length ? coming.filter((v) => v !== focus).map((v) => mini(v)).join('') : '<div class="empty">Nobody on the way yet.</div>'}
+    ${recent.length || finishedHere.length ? `<div class="label" style="margin:18px 0 8px">Left ${post} recently</div>${[...recent, ...finishedHere].filter((v) => v !== focus).map((v) => mini(v)).join('')}` : ''}
   `;
   $$('[data-open]', lists).forEach((b) => b.addEventListener('click', () => { focusId = b.dataset.open; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
   $$('[data-act]', lists).forEach((b) => b.addEventListener('click', () => act(b.dataset.act, b.dataset.code, b.dataset.seg, b.dataset.post)));
@@ -220,7 +223,7 @@ function card(v, isFocus = false) {
   const segK = v.current ? 'seg' : 'trans';
   const segTitle = v.current ? `${v.current.post} · ${SEQS[v.current.seq - 1].name}` : v.status === 'transition' ? `Transition → ${segLabel(v.nextSeq)}` : 'Station';
 
-  return `<div class="card ${v.dq ? 'dq' : v.openPause ? 'paused' : v.current ? 'on' : v.status === 'finished' ? 'done' : ''}">
+  return `<div class="card ${isFocus ? 'picked' : ''} ${v.dq ? 'dq' : v.openPause ? 'paused' : v.current ? 'on' : v.status === 'finished' ? 'done' : ''}">
     <div class="row between"><div><span class="display" style="font-size:28px">${code}</span>
       <div class="muted" style="margin-top:2px">${esc(v.team.name)} · ${CATS[v.team.category]} · Day ${v.team.day}</div></div>
       <div class="stack" style="text-align:right">${statusChip(v)}${isFocus ? `<button class="sm ghost" data-open="">Close</button>` : ''}</div></div>

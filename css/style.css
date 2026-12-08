@@ -159,3 +159,4 @@ tr.click:hover td { background: var(--panel-2); }
 
 /* Team picker under the code box (volunteer app) */
 select.pick { width: 100%; margin-top: 10px; font-size: 15px; }
+.card.picked { box-shadow: 0 0 0 2px var(--lime); }
