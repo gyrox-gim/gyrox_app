@@ -414,7 +414,6 @@ function renderSimple(views, here, coming, t) {
   $$('[data-act]', app).forEach((b) => b.addEventListener('click', () => act(b.dataset.act, b.dataset.code, b.dataset.seg, b.dataset.post)));
   $$('[data-goto]', app).forEach((b) => b.addEventListener('click', () => { focusId = b.dataset.team; doneId = null; setPost(b.dataset.goto, true); }));
   $('[data-next]', app)?.addEventListener('click', () => { focusId = null; doneId = null; render(); });
-  $('[data-more]', app)?.addEventListener('click', () => moreMenu(byId($('[data-more]', app).dataset.more)));
   tick();
 }
 
@@ -428,7 +427,7 @@ function bigCard(v, t) {
   const total = `<div class="s-total">Total time <span data-tid="${v.team.id}" data-k="parent">${fmt(v.parentMs)}</span></div>`;
   const pen = v.pens.length ? `<div class="mono red" style="font-size:13px;margin-top:8px">+${v.penaltySec}s penalties</div>` : '';
   const extras = `<div class="btns" style="margin-top:10px"><button class="ghost" data-act="penalty" data-code="${code}">+ Penalty</button>
-    <button class="ghost" data-more="${v.team.id}">More ▾</button></div>`;
+    ${v.raceStart && v.status !== 'finished' ? `<button class="ghost pz" data-act="pause" data-code="${code}">Pause</button>` : '<span></span>'}</div>`;
   const lastEnded = [...v.segs].reverse().find((s) => s.ended_at);
 
   if (v.dq) return `<div class="s-card dq">${head('Disqualified', 'red')}<p class="mono">${esc(v.team.dq_reason || '')}</p></div>`;
@@ -478,25 +477,6 @@ function bigCard(v, t) {
   const where = v.current ? `This team is on <b>${v.current.post}</b> right now.` : `This team is due at <b>${segLabel(v.nextSeq)}</b> next.`;
   return `<div class="s-card idle">${head('Not at your post', 'muted')}<p class="mono" style="font-size:14px">${where}</p>
     <button class="ghost huge" data-next>Back</button></div>`;
-}
-
-function moreMenu(v) {
-  if (!v) return;
-  const t = now();
-  const code = esc(v.team.code);
-  const lastEnded = [...v.segs].reverse().find((s) => s.ended_at);
-  const canUndoStart = v.current && v.current.post === post && v.current.started_by === me.id && t - new Date(v.current.started_at) < 120000 && !v.openPause;
-  const canUndoStop = !v.current && lastEnded && lastEnded.post === post && lastEnded.ended_by === me.id && t - new Date(lastEnded.ended_at) < 120000 && !v.openPause;
-  const close = modal(`<h3 class="display" style="margin-bottom:14px">${code} · More</h3><div class="stack">
-    ${v.raceStart && v.status !== 'finished' ? `<button class="warn big" data-m="pause">Pause timer</button>` : ''}
-    ${canUndoStart ? `<button class="big" data-m="undo" data-seg="${v.current.id}">Undo start</button>` : ''}
-    ${canUndoStop ? `<button class="big" data-m="undo" data-seg="${lastEnded.id}">Undo stop</button>` : ''}
-    <button class="ghost big" data-close>Close</button></div>`, {
-    onMount(el, closeFn) {
-      $$('[data-m]', el).forEach((b) => b.addEventListener('click', () => { closeFn(); act(b.dataset.m, v.team.code, b.dataset.seg); }));
-    },
-  });
-  void close;
 }
 
 function setMode(m) {

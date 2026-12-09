@@ -186,3 +186,4 @@ button.go { background: var(--lime); color: var(--ink); border-color: var(--lime
 .s-foot { text-align: center; margin: 24px 0 8px; }
 .reasons { display: flex; flex-wrap: wrap; gap: 6px; }
 .reasons button.sel { background: var(--lime); color: var(--ink); border-color: var(--lime); }
+button.pz { color: var(--amber); border-color: var(--amber); }
